@@ -1,0 +1,297 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['id', 'displayName', 'role', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'uid', 'displayName', 'fullName', 'username', 'email', 'phone',
+          'schoolName', 'specialty', 'stageName', 'role', 'schoolId',
+          'subjects', 'grades', 'isLocalOnly', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['teacher', 'supervisor', 'admin']
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidUserOwnedDoc(data, userId) {
+      return data.keys().hasAll(['id', 'ownerUid'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.ownerUid is string && data.ownerUid == userId
+        && (!('lessonTitle' in data) || (data.lessonTitle is string && data.lessonTitle.size() <= 240))
+        && (!('title' in data) || (data.title is string && data.title.size() <= 240));
+    }
+
+    function isSchoolMember(schoolId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid));
+    }
+
+    function getMemberRole(schoolId) {
+      return get(/databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid)).data.role;
+    }
+
+    function getMemberStatus(schoolId) {
+      return get(/databases/$(database)/documents/schools/$(schoolId)/members/$(request.auth.uid)).data.status;
+    }
+
+    function isActiveSchoolAdmin(schoolId) {
+      return isSchoolMember(schoolId) && getMemberStatus(schoolId) == 'active' && getMemberRole(schoolId) == 'admin';
+    }
+
+    function isActiveSchoolSupervisorOrAdmin(schoolId) {
+      return isSchoolMember(schoolId) && getMemberStatus(schoolId) == 'active' && getMemberRole(schoolId) in ['supervisor', 'admin'];
+    }
+
+    function isValidSchoolDoc(data) {
+      return data.keys().hasAll(['id', 'name', 'joinCode', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'joinCode', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 180
+        && data.joinCode is string && data.joinCode.size() >= 4 && data.joinCode.size() <= 24
+        && data.ownerId is string && data.ownerId == request.auth.uid;
+    }
+
+    function isValidMemberDoc(data) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'role', 'status', 'joinedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'name', 'email', 'role', 'subjects', 'grades', 'status', 'joinedAt', 'joinCode'])
+        && data.userId is string && data.userId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.role in ['teacher', 'supervisor', 'admin']
+        && data.status in ['pending', 'active', 'rejected'];
+    }
+
+    function isValidSchoolPrep(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'lessonTitle', 'workflowStatus', 'updatedAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.lessonTitle is string && data.lessonTitle.size() <= 240
+        && data.workflowStatus in ['draft', 'pending_supervisor', 'returned_for_edit', 'approved_supervisor', 'approved_admin'];
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'schoolId', 'title', 'message', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'schoolId', 'targetUserId', 'title', 'message', 'read', 'createdAt'])
+        && data.title is string && data.title.size() <= 160
+        && data.message is string && data.message.size() <= 2000
+        && data.read is bool;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'entityType', 'entityId', 'actorId', 'actorName', 'actorRole', 'action', 'details', 'createdAt'])
+        && data.keys().hasOnly(['id', 'entityType', 'entityId', 'actorId', 'actorName', 'actorRole', 'action', 'details', 'previousStatus', 'newStatus', 'createdAt'])
+        && data.actorId == request.auth.uid
+        && data.action is string && data.action.size() <= 160
+        && data.details is string && data.details.size() <= 1000;
+    }
+
+    // 1. User Profiles & Private User Collections (Strict owner-only isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().role == 'teacher';
+      allow update: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().role == existing().role;
+      allow delete: if isValidId(userId) && isVerified() && isOwner(userId);
+
+      match /lessonPreps/{prepId} {
+        allow get, delete: if isValidId(userId) && isValidId(prepId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(prepId) && isVerified() && isOwner(userId)
+          && isValidUserOwnedDoc(incoming(), userId);
+      }
+
+      match /worksheets/{docId} {
+        allow get, delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(docId) && isVerified() && isOwner(userId)
+          && isValidUserOwnedDoc(incoming(), userId);
+      }
+
+      match /posters/{docId} {
+        allow get, delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(docId) && isVerified() && isOwner(userId)
+          && isValidUserOwnedDoc(incoming(), userId);
+      }
+
+      match /conceptMaps/{docId} {
+        allow get, delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(docId) && isVerified() && isOwner(userId)
+          && isValidUserOwnedDoc(incoming(), userId);
+      }
+
+      match /summaries/{docId} {
+        allow get, delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(docId) && isVerified() && isOwner(userId)
+          && isValidUserOwnedDoc(incoming(), userId);
+      }
+
+      match /exams/{docId} {
+        allow get, delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(docId) && isVerified() && isOwner(userId)
+          && isValidUserOwnedDoc(incoming(), userId);
+      }
+
+      match /studyPlans/{docId} {
+        allow get, delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isValidId(userId) && isValidId(docId) && isVerified() && isOwner(userId)
+          && isValidUserOwnedDoc(incoming(), userId);
+      }
+    }
+
+    // 2. School Join Codes (Lookup by exact code only, never listable)
+    match /schoolCodes/{code} {
+      allow get: if isValidId(code) && isSignedIn();
+      allow list: if false;
+      allow create, update: if isValidId(code) && isVerified()
+        && incoming().keys().hasAll(['schoolId', 'ownerId'])
+        && incoming().keys().hasOnly(['schoolId', 'ownerId', 'active'])
+        && incoming().ownerId == request.auth.uid;
+      allow delete: if isValidId(code) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // 3. Multi-School Workspaces & RBAC Governance
+    match /schools/{schoolId} {
+      allow get: if isValidId(schoolId) && isSchoolMember(schoolId);
+      allow list: if false;
+      allow create: if isValidId(schoolId) && isVerified() && isValidSchoolDoc(incoming());
+      allow update: if isValidId(schoolId) && isVerified() && isActiveSchoolAdmin(schoolId)
+        && isValidSchoolDoc(incoming())
+        && incoming().ownerId == existing().ownerId;
+      allow delete: if isValidId(schoolId) && isVerified() && existing().ownerId == request.auth.uid;
+
+      match /members/{memberId} {
+        allow get: if isValidId(schoolId) && isValidId(memberId)
+          && (isOwner(memberId) || isActiveSchoolAdmin(schoolId) || isActiveSchoolSupervisorOrAdmin(schoolId));
+        allow list: if isValidId(schoolId) && isActiveSchoolSupervisorOrAdmin(schoolId);
+        // Joining creates a strictly pending teacher membership unless creator is school owner
+        allow create: if isValidId(schoolId) && isValidId(memberId) && isVerified()
+          && isValidMemberDoc(incoming())
+          && (
+            (isOwner(memberId) && incoming().userId == request.auth.uid && incoming().role == 'teacher' && incoming().status == 'pending'
+              && exists(/databases/$(database)/documents/schoolCodes/$(incoming().get('joinCode', ''))))
+            ||
+            (get(/databases/$(database)/documents/schools/$(schoolId)).data.ownerId == request.auth.uid && isOwner(memberId) && incoming().role == 'admin' && incoming().status == 'active')
+            ||
+            isActiveSchoolAdmin(schoolId)
+          );
+        allow update: if isValidId(schoolId) && isValidId(memberId) && isVerified()
+          && isActiveSchoolAdmin(schoolId)
+          && isValidMemberDoc(incoming())
+          && incoming().userId == existing().userId;
+        allow delete: if isValidId(schoolId) && isValidId(memberId) && isVerified()
+          && isActiveSchoolAdmin(schoolId);
+      }
+
+      match /preps/{prepId} {
+        allow get: if isValidId(schoolId) && isValidId(prepId)
+          && isSchoolMember(schoolId)
+          && getMemberStatus(schoolId) == 'active'
+          && (existing().ownerId == request.auth.uid || isActiveSchoolSupervisorOrAdmin(schoolId));
+        allow list: if isValidId(schoolId)
+          && isSchoolMember(schoolId)
+          && getMemberStatus(schoolId) == 'active'
+          && (resource.data.ownerId == request.auth.uid || isActiveSchoolSupervisorOrAdmin(schoolId));
+        allow create: if isValidId(schoolId) && isValidId(prepId) && isVerified()
+          && isSchoolMember(schoolId) && getMemberStatus(schoolId) == 'active'
+          && isValidSchoolPrep(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().workflowStatus in ['draft', 'pending_supervisor'];
+        allow update: if isValidId(schoolId) && isValidId(prepId) && isVerified()
+          && isValidSchoolPrep(incoming())
+          && incoming().ownerId == existing().ownerId
+          && (
+            // Teacher can only edit own draft/returned prep and submit for supervisor review
+            (existing().ownerId == request.auth.uid
+              && existing().workflowStatus in ['draft', 'returned_for_edit']
+              && incoming().workflowStatus in ['draft', 'pending_supervisor'])
+            ||
+            // Supervisor can approve or return with notes
+            (isActiveSchoolSupervisorOrAdmin(schoolId)
+              && incoming().workflowStatus in ['returned_for_edit', 'approved_supervisor'])
+            ||
+            // School Admin final approval
+            (isActiveSchoolAdmin(schoolId)
+              && incoming().workflowStatus == 'approved_admin')
+          );
+        allow delete: if isValidId(schoolId) && isValidId(prepId) && isVerified()
+          && (existing().ownerId == request.auth.uid || isActiveSchoolAdmin(schoolId));
+      }
+
+      match /notifications/{notifId} {
+        allow get, list: if isValidId(schoolId) && isSchoolMember(schoolId) && getMemberStatus(schoolId) == 'active';
+        allow create: if isValidId(schoolId) && isValidId(notifId) && isVerified()
+          && isActiveSchoolSupervisorOrAdmin(schoolId)
+          && isValidNotification(incoming());
+        allow update: if isValidId(schoolId) && isValidId(notifId) && isVerified()
+          && isSchoolMember(schoolId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isValidId(schoolId) && isValidId(notifId) && isVerified() && isActiveSchoolAdmin(schoolId);
+      }
+
+      // Immutable Audit Trail: append-only, never editable or deletable
+      match /auditLogs/{logId} {
+        allow get, list: if isValidId(schoolId) && isActiveSchoolSupervisorOrAdmin(schoolId);
+        allow create: if isValidId(schoolId) && isValidId(logId) && isVerified()
+          && isSchoolMember(schoolId) && getMemberStatus(schoolId) == 'active'
+          && isValidAuditLog(incoming());
+        allow update, delete: if false;
+      }
+    }
+
+    // 4. Owner-Scoped Curricula & Question Banks
+    match /curricula/{curriculumId} {
+      allow get: if isValidId(curriculumId) && isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create, update: if isValidId(curriculumId) && isVerified()
+        && isValidUserOwnedDoc(incoming(), request.auth.uid);
+      allow delete: if isValidId(curriculumId) && isVerified() && existing().ownerUid == request.auth.uid;
+    }
+
+    match /questionBanks/{bankId} {
+      allow get: if isValidId(bankId) && isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create, update: if isValidId(bankId) && isVerified()
+        && isValidUserOwnedDoc(incoming(), request.auth.uid);
+      allow delete: if isValidId(bankId) && isVerified() && existing().ownerUid == request.auth.uid;
+    }
+  }
+}

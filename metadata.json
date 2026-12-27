@@ -1,0 +1,6 @@
+{
+  "name": "برنامج تحضير الدروس الذهبي — Golden Lesson Preparation",
+  "description": "منصة تعليمية عربية متكاملة لإدارة المناهج وتحضير الدروس وإنتاج المحتوى التعليمي وإدارة المدارس والإشراف التربوي، تعمل دون إنترنت وتدعم PWA. تصميم وتطوير بواسطة عصام جمال الدين.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

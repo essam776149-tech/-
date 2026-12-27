@@ -1,0 +1,108 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --color-primary: #0F4C5C;
+  --color-primary-dark: #08323D;
+  --color-amber: #B87F1B;
+  --color-amber-light: #D9A441;
+  --color-success: #1E7E5F;
+  --color-bg: #F4F7F6;
+  --color-surface: #FFFFFF;
+  --color-surface-secondary: #EEF3F2;
+  --color-border: #CAD7D6;
+  --color-text: #122328;
+  --app-font-scale: 1;
+}
+
+.dark {
+  --color-primary: #6EC3D1;
+  --color-primary-dark: #0F4C5C;
+  --color-bg: #0B1619;
+  --color-surface: #122227;
+  --color-surface-secondary: #1A2F35;
+  --color-border: #2D4850;
+  --color-text: #EAF2F3;
+}
+
+html {
+  font-size: calc(16px * var(--app-font-scale));
+}
+
+body {
+  font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+}
+
+h1, h2, h3, h4, .font-heading {
+  font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+}
+
+.font-mono-num {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.ltr-isolate {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Academic editorial hairline scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(15, 76, 92, 0.25);
+  border-radius: 3px;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(110, 195, 209, 0.25);
+}
+
+/* Print Stylesheet: A4 / A3 RTL, 10mm margins, B&W mode support */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body.print-a3 {
+    width: 297mm;
+  }
+
+  html, body {
+    background: #FFFFFF !important;
+    color: #122328 !important;
+    font-size: 12pt !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print, aside, nav, header.app-topbar, .mobile-bottom-nav {
+    display: none !important;
+  }
+
+  .print-only-container {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-bw {
+    filter: grayscale(100%) contrast(1.1);
+  }
+}

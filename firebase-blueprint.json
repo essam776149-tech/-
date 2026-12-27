@@ -1,0 +1,195 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Teacher, supervisor, or school admin profile synced to Firestore",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "username": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "schoolName": { "type": "string", "maxLength": 180 },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "stageName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["teacher", "supervisor", "admin"] },
+        "schoolId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "displayName", "role", "updatedAt"]
+    },
+    "UserOwnedArtifact": {
+      "title": "UserOwnedArtifact",
+      "description": "Owner-scoped educational artifact (lesson prep, worksheet, poster, concept map, summary, exam, study plan, curriculum, or question bank)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "lessonTitle": { "type": "string", "maxLength": 240 },
+        "title": { "type": "string", "maxLength": 240 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "grade": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "ownerUid"]
+    },
+    "SchoolJoinCode": {
+      "title": "SchoolJoinCode",
+      "description": "Direct lookup code linking a join code string to a school workspace",
+      "type": "object",
+      "properties": {
+        "schoolId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" }
+      },
+      "required": ["schoolId", "ownerId"]
+    },
+    "SchoolWorkspace": {
+      "title": "SchoolWorkspace",
+      "description": "Multi-school organizational container",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 180 },
+        "joinCode": { "type": "string", "maxLength": 24 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "joinCode", "ownerId", "createdAt", "updatedAt"]
+    },
+    "SchoolMember": {
+      "title": "SchoolMember",
+      "description": "Membership record inside a school workspace",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 180 },
+        "role": { "type": "string", "enum": ["teacher", "supervisor", "admin"] },
+        "status": { "type": "string", "enum": ["pending", "active", "rejected"] },
+        "joinedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "name", "role", "status", "joinedAt"]
+    },
+    "SchoolPrep": {
+      "title": "SchoolPrep",
+      "description": "Submitted school lesson preparation in supervisory approval workflow",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "lessonTitle": { "type": "string", "maxLength": 240 },
+        "workflowStatus": {
+          "type": "string",
+          "enum": ["draft", "pending_supervisor", "returned_for_edit", "approved_supervisor", "approved_admin"]
+        },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "ownerId", "lessonTitle", "workflowStatus", "updatedAt"]
+    },
+    "SchoolNotification": {
+      "title": "SchoolNotification",
+      "description": "Targeted notification for school members",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "schoolId": { "type": "string", "maxLength": 128 },
+        "targetUserId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "schoolId", "title", "message", "read", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable school audit log entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "entityType": { "type": "string", "maxLength": 64 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 64 },
+        "action": { "type": "string", "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "entityType", "entityId", "actorId", "actorName", "actorRole", "action", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile document"
+    },
+    "/users/{userId}/lessonPreps/{prepId}": {
+      "schema": { "$ref": "#/entities/UserOwnedArtifact" },
+      "description": "Private user lesson preparations"
+    },
+    "/users/{userId}/worksheets/{docId}": {
+      "schema": { "$ref": "#/entities/UserOwnedArtifact" },
+      "description": "Private user worksheets"
+    },
+    "/users/{userId}/posters/{docId}": {
+      "schema": { "$ref": "#/entities/UserOwnedArtifact" },
+      "description": "Private user educational posters"
+    },
+    "/users/{userId}/conceptMaps/{docId}": {
+      "schema": { "$ref": "#/entities/UserOwnedArtifact" },
+      "description": "Private user concept maps"
+    },
+    "/users/{userId}/summaries/{docId}": {
+      "schema": { "$ref": "#/entities/UserOwnedArtifact" },
+      "description": "Private user educational summaries"
+    },
+    "/users/{userId}/exams/{docId}": {
+      "schema": { "$ref": "#/entities/UserOwnedArtifact" },
+      "description": "Private user exams"
+    },
+    "/users/{userId}/studyPlans/{docId}": {
+      "schema": { "$ref": "#/entities/UserOwnedArtifact" },
+      "description": "Private user study plans"
+    },
+    "/schoolCodes/{code}": {
+      "schema": { "$ref": "#/entities/SchoolJoinCode" },
+      "description": "Exact join code lookup documents"
+    },
+    "/schools/{schoolId}": {
+      "schema": { "$ref": "#/entities/SchoolWorkspace" },
+      "description": "School workspace metadata"
+    },
+    "/schools/{schoolId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/SchoolMember" },
+      "description": "School members directory"
+    },
+    "/schools/{schoolId}/preps/{prepId}": {
+      "schema": { "$ref": "#/entities/SchoolPrep" },
+      "description": "School supervisory workflow lesson preparations"
+    },
+    "/schools/{schoolId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/SchoolNotification" },
+      "description": "School member notifications"
+    },
+    "/schools/{schoolId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable school audit log entries"
+    },
+    "/curricula/{curriculumId}": {
+      "schema": { "$ref": "#/entities/UserOwnedArtifact" },
+      "description": "Owner-scoped curriculum nodes"
+    },
+    "/questionBanks/{bankId}": {
+      "schema": { "$ref": "#/entities/UserOwnedArtifact" },
+      "description": "Owner-scoped question banks"
+    }
+  }
+}
